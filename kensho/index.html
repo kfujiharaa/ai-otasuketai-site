@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>検証用の画面</title>
+<!-- 検証用の画面(1 枚)。検証用の LINE 公式アカウントとミニアプリでだけ使う。確認が済んだら削除する -->
+<!-- 確かめること: (1) この画面からショップカードのポイント付与の URL へ進んでポイントが付くか (2) 初回の許可の画面が出るか (3) 読み取りからの所要時間 -->
+<!-- 公開の場所に置くため、ポイント付与の URL はファイルに書かない。スマホの画面で貼り付け、その端末の中にだけ覚えさせる -->
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  body{font-family:sans-serif;margin:16px;line-height:1.6;color:#2D2420;background:#FAF7F2}
+  h1{font-size:18px}
+  input{width:100%;box-sizing:border-box;padding:12px;font-size:14px;border:1px solid #8A7F76;border-radius:10px}
+  button,a.btn{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:14px;font-size:16px;font-weight:700;border-radius:10px;border:0;background:#B85042;color:#fff;text-align:center;text-decoration:none}
+  button.sub{background:#5F7A6C}
+  pre{background:#fff;border:1px solid #E6DFD3;border-radius:10px;padding:12px;font-size:13px;white-space:pre-wrap;word-break:break-all}
+</style>
+</head>
+<body>
+<h1>検証用の画面</h1>
+<p>進む先の URL を貼って「覚える」を押してから、進み方を 1 つ選ぶ。</p>
+<input id="url" placeholder="https://u.lin.ee/… または https://liff.line.me/…" autocomplete="off" autocapitalize="off">
+<button id="save" class="sub">覚える（この端末の中だけ）</button>
+<button id="b1">① 同じ画面のまま進む</button>
+<button id="b2" class="sub">② LINE の中の別の画面で開く</button>
+<button id="b3" class="sub">③ 外のブラウザで開く</button>
+<a id="b4" class="btn" href="#">④ ふつうのリンクを押して進む</a>
+<button id="auto" class="sub">次に開いたとき ① で自動的に進む: 切</button>
+<pre id="log"></pre>
+<script>
+  // 開発用の LIFF ID(公開されてよい値。LIFF URL の末尾と同じもの)
+  const LIFF_ID = '2012902392-us0qtvBG';
+  // 進める先は LINE の URL だけに限る(この画面を、よそのサイトへ飛ばす踏み台に使わせないため)
+  const ALLOW = /^https:\/\/(u\.lin\.ee|liff\.line\.me|miniapp\.line\.me)\//;
+  const KEY_URL = 'kensho_url', KEY_AUTO = 'kensho_auto';
+
+  const t0 = performance.now();
+  const el = document.getElementById('log');
+  const box = document.getElementById('url');
+  // 画面の下に、開いてからの経過ミリ秒つきで 1 行ずつ出す(スマホでは開発者ツールが使えないため)
+  function log(msg) { el.textContent += `[${Math.round(performance.now() - t0)}ms] ${msg}\n`; }
+  // 端末の中の保存場所は、使えない設定のときに例外になるので必ず包む
+  function load(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function store(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+
+  // 貼られた URL を確かめて返す。LINE の URL でなければ空を返す
+  function target() {
+    const u = box.value.trim();
+    if (!ALLOW.test(u)) { log('進む先が LINE の URL ではない(u.lin.ee / liff.line.me / miniapp.line.me だけ)'); return ''; }
+    return u;
+  }
+  // 進み方 4 通り。どれでポイントが付くか・どう見えるかを比べる
+  function go(mode) {
+    const u = target(); if (!u) return;
+    log(`進む: ${mode}`);
+    if (mode === 'href') location.href = u;
+    if (mode === 'open') liff.openWindow({ url: u, external: false });
+    if (mode === 'external') liff.openWindow({ url: u, external: true });
+  }
+  function showAuto() { document.getElementById('auto').textContent = `次に開いたとき ① で自動的に進む: ${load(KEY_AUTO) === '1' ? '入' : '切'}`; }
+
+  box.value = load(KEY_URL);
+  showAuto();
+  document.getElementById('save').onclick = () => { const u = target(); if (u) log(store(KEY_URL, u) ? '覚えた' : '覚えられず(この端末では保存が使えない)'); };
+  document.getElementById('b1').onclick = () => go('href');
+  document.getElementById('b2').onclick = () => go('open');
+  document.getElementById('b3').onclick = () => go('external');
+  document.getElementById('b4').onclick = (e) => { const u = target(); if (!u) { e.preventDefault(); return; } e.currentTarget.href = u; log('進む: link'); };
+  document.getElementById('auto').onclick = () => { store(KEY_AUTO, load(KEY_AUTO) === '1' ? '0' : '1'); showAuto(); };
+
+  log('準備を開始');
+  liff.init({ liffId: LIFF_ID }).then(() => {
+    log('準備が完了(ここまでの時間に、初回の許可の画面で止まっていた時間も含む)');
+    log(`LINE の中で開いているか: ${liff.isInClient()} / 端末: ${liff.getOS()} / ログイン済みか: ${liff.isLoggedIn()}`);
+    const ctx = liff.getContext() || {};
+    log(`開き方の種類: ${ctx.type} / 許可された範囲: ${(ctx.scope || []).join(',')}`);
+    // ID は末尾 4 文字だけ出す(全体を画面や記録に残さない)。本番ではサーバーへ ID トークンのほうを送って確かめる
+    const idt = liff.getDecodedIDToken();
+    log(idt && idt.sub ? `ID を取得: …${idt.sub.slice(-4)}` : 'ID を取得できず(範囲に openid が無い、または LINE の外で未ログイン)');
+    // 「自動的に進む」が入で、URL を覚えていれば、準備ができ次第そのまま進む(本番に近い流れの計測用)
+    if (load(KEY_AUTO) === '1' && load(KEY_URL)) go('href');
+  }).catch((e) => { log(`準備に失敗: ${e.code || ''} ${e.message || e}`); });
+</script>
+</body>
+</html>
